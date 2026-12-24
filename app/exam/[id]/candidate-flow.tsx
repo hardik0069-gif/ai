@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronLeft, ChevronRight, CircleAlert, Clock3, Expand, LoaderCircle, ShieldCheck, Video } from 'lucide-react'
-import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision'
+import { FaceLandmarker, FilesetResolver, ObjectDetector } from '@mediapipe/tasks-vision'
 import { createClient } from '@/lib/supabase/client'
+import { CandidatePublisher } from './candidate-publisher'
 
 type Question = { id: string; position: number; prompt: string; options: string[] }
 
@@ -46,6 +47,8 @@ export function CandidateFlow({ sessionId }: { sessionId: string }) {
     let lastVoiceSignal = 0
     let sessionInfo: { exam_id: string; candidate_id: string; started_at: string } | null = null
     let landmarker: FaceLandmarker | null = null
+    let objectDetector: ObjectDetector | null = null
+    let lastObjectDetection = 0
     let audioContext: AudioContext | null = null
     let onVisibility: (() => void) | null = null
     let analyser: AnalyserNode | null = null
@@ -69,7 +72,13 @@ export function CandidateFlow({ sessionId }: { sessionId: string }) {
           baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task', delegate: 'GPU' },
           runningMode: 'VIDEO', numFaces: 3, outputFaceBlendshapes: false, outputFacialTransformationMatrixes: false,
         })
-        if (!cancelled) setAiStatus('Face monitor active · local browser inference')
+        try {
+          objectDetector = await ObjectDetector.createFromOptions(vision, {
+            baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite', delegate: 'GPU' },
+            runningMode: 'VIDEO', scoreThreshold: 0.62, maxResults: 6, categoryAllowlist: ['cell phone'],
+          })
+        } catch { objectDetector = null }
+        if (!cancelled) setAiStatus(objectDetector ? 'Face and phone monitor active · local inference' : 'Face monitor active · device model unavailable')
         const tick = (now: number) => {
           if (cancelled) return
           frame = requestAnimationFrame(tick)
@@ -81,6 +90,11 @@ export function CandidateFlow({ sessionId }: { sessionId: string }) {
             const result = landmarker.detectForVideo(video, now)
             const faces = result.faceLandmarks
             setFaceCount(faces.length)
+            if (objectDetector && now - lastObjectDetection > 900) {
+              lastObjectDetection = now
+              const detected = objectDetector.detectForVideo(video, now).detections.some((item) => item.categories.some((category) => category.categoryName.toLowerCase() === 'cell phone' && category.score >= 0.62))
+              if (detected && sessionInfo) void recordSignal('CELL_PHONE_DETECTED', sessionInfo)
+            }
             if (analyser) {
               analyser.getFloatTimeDomainData(audioSamples)
               const rms = Math.sqrt(audioSamples.reduce((sum, value) => sum + value * value, 0) / audioSamples.length)
@@ -131,7 +145,7 @@ export function CandidateFlow({ sessionId }: { sessionId: string }) {
       await supabase.from('violations').insert({ session_id: sessionId, exam_id: info.exam_id, candidate_id: info.candidate_id, violation_type: type, severity, confidence: 0.6, snapshot_url, timestamp_ms: Math.max(0, now - new Date(info.started_at).getTime()), metadata: { source } })
     }
     void start()
-    return () => { cancelled = true; if (onVisibility) document.removeEventListener('visibilitychange', onVisibility); cancelAnimationFrame(frame); landmarker?.close(); void audioContext?.close() }
+    return () => { cancelled = true; if (onVisibility) document.removeEventListener('visibilitychange', onVisibility); cancelAnimationFrame(frame); landmarker?.close(); objectDetector?.close(); void audioContext?.close() }
   }, [stream, questions.length, submitted, sessionId, supabase])
 
   async function enableCamera() {
@@ -183,6 +197,6 @@ export function CandidateFlow({ sessionId }: { sessionId: string }) {
 
   const question = questions[index]
   if (submitted) return <div className="exam-done"><span className="candidate-icon"><Check size={22}/></span><div className="eyebrow">SUBMISSION RECEIVED</div><h1>Your exam is submitted</h1><p>Your result is pending recruiter review. Once approved, the 24-hour release countdown begins.</p></div>
-  if (questions.length && question) return <div className="exam-view"><header className="exam-bar"><span className="exam-live"><i/> EXAM IN PROGRESS</span><span className="exam-ai">{aiStatus} · {faceCount ?? "…"} face(s)</span><span>Question {index + 1} of {questions.length}</span><span className="exam-timer"><Clock3 size={15}/> {String(Math.floor(seconds / 60)).padStart(2,'0')}:{String(seconds % 60).padStart(2,'0')}</span><button className="button button-secondary" onClick={() => document.documentElement.requestFullscreen?.()}><Expand size={14}/> Fullscreen</button></header><main className="question-area"><div className="question-count">QUESTION {String(question.position).padStart(2, '0')}</div><h1>{question.prompt}</h1><div className="answer-options">{question.options.map((option, i) => <button key={i} className={`answer-option ${answers[question.id] === i ? 'selected' : ''}`} onClick={() => void choose(i)}><span>{String.fromCharCode(65 + i)}</span>{option}{answers[question.id] === i && <Check size={16}/>}</button>)}</div>{error && <div className="candidate-error">{error}</div>}<div className="question-controls"><button className="button button-secondary" disabled={index === 0} onClick={() => setIndex((i) => i - 1)}><ChevronLeft size={15}/> Previous</button><span>{Object.keys(answers).length} of {questions.length} answered</span>{index < questions.length - 1 ? <button className="button button-primary" onClick={() => setIndex((i) => i + 1)}>Next question <ChevronRight size={15}/></button> : <button className="button button-primary" onClick={() => void submit()}>Submit exam <Check size={15}/></button>}</div></main><aside className="exam-security"><ShieldCheck size={15}/> Your questions and answers are private to this exam.</aside></div>
-  return <section className="candidate-card preflight-card"><div className="candidate-icon"><Video size={22}/></div><div className="eyebrow">STEP 2 OF 3 · DEVICE CHECK</div><h1>Prepare your workspace</h1><p>We’ll check your camera and microphone, then capture a baseline image for this session.</p><div className="camera-preview">{stream ? <video ref={videoRef} autoPlay muted playsInline/> : <div className="camera-placeholder"><Video size={24}/><span>Camera preview appears here</span></div>}</div>{stream ? <div className="device-pass"><Check size={14}/> Camera and microphone connected</div> : <button className="button button-secondary camera-button" onClick={() => void enableCamera()}><Video size={15}/> Run device check</button>}{stream && <div className="device-pass">{aiStatus}</div>}<label className="consent-line"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)}/> I consent to the baseline image being stored privately for exam integrity review.</label>{error && <div className="candidate-error"><CircleAlert size={13}/> {error}</div>}<button className="button button-primary candidate-submit" disabled={!stream || !consent || starting} onClick={() => void captureBaseline()}>{starting ? <LoaderCircle className="spin" size={16}/> : <>Capture baseline and start <ChevronRight size={15}/></>}</button></section>
+  if (questions.length && question) return <div className="exam-view"><CandidatePublisher sessionId={sessionId} stream={stream!}/><header className="exam-bar"><span className="exam-live"><i/> EXAM IN PROGRESS</span><span className="exam-ai">{aiStatus} · {faceCount ?? "…"} face(s)</span><span>Question {index + 1} of {questions.length}</span><span className="exam-timer"><Clock3 size={15}/> {String(Math.floor(seconds / 60)).padStart(2,'0')}:{String(seconds % 60).padStart(2,'0')}</span><button className="button button-secondary" onClick={() => document.documentElement.requestFullscreen?.()}><Expand size={14}/> Fullscreen</button></header><main className="question-area"><div className="question-count">QUESTION {String(question.position).padStart(2, '0')}</div><h1>{question.prompt}</h1><div className="answer-options">{question.options.map((option, i) => <button key={i} className={`answer-option ${answers[question.id] === i ? 'selected' : ''}`} onClick={() => void choose(i)}><span>{String.fromCharCode(65 + i)}</span>{option}{answers[question.id] === i && <Check size={16}/>}</button>)}</div>{error && <div className="candidate-error">{error}</div>}<div className="question-controls"><button className="button button-secondary" disabled={index === 0} onClick={() => setIndex((i) => i - 1)}><ChevronLeft size={15}/> Previous</button><span>{Object.keys(answers).length} of {questions.length} answered</span>{index < questions.length - 1 ? <button className="button button-primary" onClick={() => setIndex((i) => i + 1)}>Next question <ChevronRight size={15}/></button> : <button className="button button-primary" onClick={() => void submit()}>Submit exam <Check size={15}/></button>}</div></main><aside className="exam-security"><ShieldCheck size={15}/> Your questions and answers are private to this exam.</aside></div>
+  return <section className="candidate-card preflight-card"><div className="candidate-icon"><Video size={22}/></div><div className="eyebrow">STEP 2 OF 3 · DEVICE CHECK</div><h1>Prepare your workspace</h1><p>We’ll check your camera and microphone, then capture a baseline image for this session.</p><div className="camera-preview">{stream ? <video ref={videoRef} autoPlay muted playsInline/> : <div className="camera-placeholder"><Video size={24}/><span>Camera preview appears here</span></div>}</div>{stream ? <div className="device-pass"><Check size={14}/> Camera and microphone connected</div> : <button className="button button-secondary camera-button" onClick={() => void enableCamera()}><Video size={15}/> Run device check</button>}{stream && <div className="device-pass">{aiStatus}</div>}<label className="consent-line"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)}/> I consent to private camera monitoring, face/device detection, microphone level analysis, and compressed evidence snapshots for this exam.</label>{error && <div className="candidate-error"><CircleAlert size={13}/> {error}</div>}<button className="button button-primary candidate-submit" disabled={!stream || !consent || starting} onClick={() => void captureBaseline()}>{starting ? <LoaderCircle className="spin" size={16}/> : <>Capture baseline and start <ChevronRight size={15}/></>}</button></section>
 }
