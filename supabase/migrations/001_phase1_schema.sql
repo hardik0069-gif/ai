@@ -333,7 +333,7 @@ begin
     if new.recruiter_approval = 'approved' then
       new.approved_at := now();
       if new.submitted_at is not null then
-        new.results_release_at := greatest(now(), new.submitted_at + interval '24 hours');
+        new.results_release_at := new.submitted_at + interval '24 hours';
       end if;
     else
       new.approved_at := null;
@@ -425,6 +425,31 @@ begin
       return query select 'released'::text, s.submitted_at, v_release, s.exam_score, s.integrity_score;
     end if;
   end if;
+end $$;
+
+-- Staff review is separate from the candidate result RPC. Candidate sessions
+-- intentionally have no direct SELECT privilege on score columns below.
+create or replace function public.get_staff_session_review(p_session_id uuid)
+returns table (
+  session_id uuid,
+  exam_score numeric,
+  integrity_score int,
+  recruiter_approval text,
+  submitted_at timestamptz
+)
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_exam_id uuid;
+begin
+  select s.exam_id into v_exam_id
+  from public.exam_sessions s
+  where s.id = p_session_id;
+  if v_exam_id is null or not private.owns_exam(v_exam_id) then
+    raise exception 'Unauthorized';
+  end if;
+  return query
+    select s.id, s.exam_score, s.integrity_score, s.recruiter_approval, s.submitted_at
+    from public.exam_sessions s where s.id = p_session_id;
 end $$;
 
 -- ----------------------------------------------------------------------------
@@ -566,6 +591,12 @@ grant select (
 ) on public.candidate_credentials to authenticated;
 
 revoke insert, update, delete on public.exam_sessions from authenticated;
+revoke select on public.exam_sessions from authenticated;
+grant select (
+  id, exam_id, credential_id, candidate_id, status, started_at,
+  last_heartbeat_at, submitted_at, recruiter_approval, approved_by,
+  approved_at, results_release_at
+) on public.exam_sessions to authenticated;
 grant update (last_heartbeat_at, recruiter_approval) on public.exam_sessions to authenticated;
 
 revoke insert, update, delete on public.users from authenticated;
@@ -575,6 +606,7 @@ revoke update, delete on public.telemetry from authenticated;
 revoke execute on all functions in schema public from public, anon;
 grant execute on function public.submit_exam(uuid) to authenticated;
 grant execute on function public.get_candidate_result(uuid) to authenticated;
+grant execute on function public.get_staff_session_review(uuid) to authenticated;
 
 -- ----------------------------------------------------------------------------
 -- 12. PRIVATE STORAGE BUCKETS (Free-Tier 640x480 Compressed JPEG <= 200 KB)

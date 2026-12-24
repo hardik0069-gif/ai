@@ -1,0 +1,188 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import { Check, ChevronLeft, ChevronRight, CircleAlert, Clock3, Expand, LoaderCircle, ShieldCheck, Video } from 'lucide-react'
+import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision'
+import { createClient } from '@/lib/supabase/client'
+
+type Question = { id: string; position: number; prompt: string; options: string[] }
+
+export function CandidateFlow({ sessionId }: { sessionId: string }) {
+  const [stream, setStream] = useState<MediaStream | null>(null)
+  const [consent, setConsent] = useState(false)
+  const [starting, setStarting] = useState(false)
+  const [error, setError] = useState('')
+  const [questions, setQuestions] = useState<Question[]>([])
+  const [answers, setAnswers] = useState<Record<string, number>>({})
+  const [index, setIndex] = useState(0)
+  const [seconds, setSeconds] = useState(3600)
+  const [submitted, setSubmitted] = useState(false)
+  const [faceCount, setFaceCount] = useState<number | null>(null)
+  const [aiStatus, setAiStatus] = useState('Starting local face monitor…')
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const lastSignal = useRef<Record<string, number>>({})
+  const lastTelemetry = useRef(0)
+  const supabase = createClient()
+
+  useEffect(() => { if (videoRef.current && stream) videoRef.current.srcObject = stream }, [stream])
+  useEffect(() => () => stream?.getTracks().forEach((track) => track.stop()), [stream])
+  useEffect(() => { if (!questions.length || submitted) return; const timer = window.setInterval(() => setSeconds((s) => Math.max(0, s - 1)), 1000); return () => window.clearInterval(timer) }, [questions.length, submitted])
+  useEffect(() => {
+    if (seconds !== 0 || !questions.length || submitted) return
+    void supabase.rpc('submit_exam', { p_session_id: sessionId }).then(({ error: submitError }) => {
+      if (submitError) setError('Time expired, but automatic submission failed. Please press Submit exam now.')
+      else setSubmitted(true)
+    })
+  }, [seconds, questions.length, submitted, sessionId, supabase])
+
+  useEffect(() => {
+    if (!stream || !questions.length || submitted) return
+    const activeStream = stream
+    let cancelled = false
+    let frame = 0
+    let lastFrame = 0
+    let missingTicks = 0
+    let voiceStarted = 0
+    let lastVoiceSignal = 0
+    let sessionInfo: { exam_id: string; candidate_id: string; started_at: string } | null = null
+    let landmarker: FaceLandmarker | null = null
+    let audioContext: AudioContext | null = null
+    let onVisibility: (() => void) | null = null
+    let analyser: AnalyserNode | null = null
+    const audioSamples = new Float32Array(512)
+    async function start() {
+      try {
+        const [vision, sessionResult] = await Promise.all([
+          FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm'),
+          supabase.from('exam_sessions').select('exam_id,candidate_id,started_at').eq('id', sessionId).single(),
+        ])
+        if (sessionResult.error || !sessionResult.data || cancelled) throw new Error('Session monitoring is not available.')
+        sessionInfo = sessionResult.data
+        onVisibility = () => { if (document.hidden && sessionInfo) void recordSignal('TAB_SWITCH', sessionInfo) }
+        document.addEventListener('visibilitychange', onVisibility)
+        audioContext = new AudioContext()
+        analyser = audioContext.createAnalyser()
+        analyser.fftSize = 512
+        const microphone = activeStream.getAudioTracks()[0]
+        if (microphone) audioContext.createMediaStreamSource(new MediaStream([microphone])).connect(analyser)
+        landmarker = await FaceLandmarker.createFromOptions(vision, {
+          baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task', delegate: 'GPU' },
+          runningMode: 'VIDEO', numFaces: 3, outputFaceBlendshapes: false, outputFacialTransformationMatrixes: false,
+        })
+        if (!cancelled) setAiStatus('Face monitor active · local browser inference')
+        const tick = (now: number) => {
+          if (cancelled) return
+          frame = requestAnimationFrame(tick)
+          const video = videoRef.current
+          if (!landmarker || !video || video.readyState < 2 || now - lastFrame < 250) return
+          lastFrame = now
+          try {
+            const inferenceStarted = performance.now()
+            const result = landmarker.detectForVideo(video, now)
+            const faces = result.faceLandmarks
+            setFaceCount(faces.length)
+            if (analyser) {
+              analyser.getFloatTimeDomainData(audioSamples)
+              const rms = Math.sqrt(audioSamples.reduce((sum, value) => sum + value * value, 0) / audioSamples.length)
+              if (rms > 0.055) {
+                if (!voiceStarted) voiceStarted = Date.now()
+                if (Date.now() - voiceStarted > 1600 && Date.now() - lastVoiceSignal > 20_000 && sessionInfo) {
+                  lastVoiceSignal = Date.now()
+                  void recordSignal('BACKGROUND_SPEECH', sessionInfo)
+                }
+              } else voiceStarted = 0
+            }
+            if (sessionInfo && Date.now() - lastTelemetry.current >= 10_000) {
+              lastTelemetry.current = Date.now()
+              void supabase.from('telemetry').insert({ session_id: sessionId, exam_id: sessionInfo.exam_id, candidate_id: sessionInfo.candidate_id, fps_rate: 4, ai_latency_ms: Math.round(performance.now() - inferenceStarted), face_count: faces.length, ws_status: 'connected' })
+            }
+            if (faces.length === 0) missingTicks += 1
+            else missingTicks = 0
+            if (sessionInfo && missingTicks >= 5) void recordSignal('MISSING_CANDIDATE', sessionInfo)
+            if (sessionInfo && faces.length > 1) void recordSignal('MULTIPLE_FACES', sessionInfo)
+            const noseX = faces[0]?.[1]?.x
+            if (sessionInfo && noseX !== undefined && (noseX < 0.22 || noseX > 0.78)) void recordSignal('OFF_SCREEN_GAZE', sessionInfo)
+          } catch { setAiStatus('Face monitor paused · camera unavailable') }
+        }
+        frame = requestAnimationFrame(tick)
+      } catch { if (!cancelled) setAiStatus('Face monitor unavailable · check network and reload') }
+    }
+    async function recordSignal(type: string, info: { exam_id: string; candidate_id: string; started_at: string }) {
+      const now = Date.now()
+      if (now - (lastSignal.current[type] ?? 0) < 15_000) return
+      lastSignal.current[type] = now
+      const severity = type === 'MULTIPLE_FACES' || type === 'MISSING_CANDIDATE' ? 'HIGH' : 'LOW'
+      let snapshot_url: string | null = null
+      const video = videoRef.current
+      if (video?.videoWidth && video.videoHeight) {
+        const canvas = document.createElement('canvas'); canvas.width = 640; canvas.height = 480
+        const context = canvas.getContext('2d')
+        if (context) {
+          context.drawImage(video, 0, 0, 640, 480)
+          const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.58))
+          if (blob && blob.size <= 200 * 1024) {
+            const path = `${sessionId}/${crypto.randomUUID()}.jpg`
+            const { error } = await supabase.storage.from('violation-snapshots').upload(path, blob, { contentType: 'image/jpeg', upsert: false })
+            if (!error) snapshot_url = path
+          }
+        }
+      }
+      const source = type === 'BACKGROUND_SPEECH' ? 'web_audio_vad' : type === 'TAB_SWITCH' ? 'document_visibility' : 'mediapipe_face_landmarker'
+      await supabase.from('violations').insert({ session_id: sessionId, exam_id: info.exam_id, candidate_id: info.candidate_id, violation_type: type, severity, confidence: 0.6, snapshot_url, timestamp_ms: Math.max(0, now - new Date(info.started_at).getTime()), metadata: { source } })
+    }
+    void start()
+    return () => { cancelled = true; if (onVisibility) document.removeEventListener('visibilitychange', onVisibility); cancelAnimationFrame(frame); landmarker?.close(); void audioContext?.close() }
+  }, [stream, questions.length, submitted, sessionId, supabase])
+
+  async function enableCamera() {
+    setError('')
+    try { setStream(await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 } }, audio: true })) }
+    catch { setError('Camera and microphone access is required. Check browser permissions and try again.') }
+  }
+
+  async function captureBaseline() {
+    if (!videoRef.current || !consent) return
+    void document.documentElement.requestFullscreen?.().catch(() => undefined)
+    setStarting(true); setError('')
+    try {
+      const canvas = document.createElement('canvas'); canvas.width = 640; canvas.height = 480
+      const context = canvas.getContext('2d')
+      if (!context) throw new Error('Camera capture is unavailable.')
+      context.drawImage(videoRef.current, 0, 0, 640, 480)
+      const jpeg = canvas.toDataURL('image/jpeg', 0.62)
+      const response = await fetch('/api/candidate/baseline', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId, jpeg }) })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error ?? 'Unable to start exam.')
+      const { data: session } = await supabase.from('exam_sessions').select('exam_id').eq('id', sessionId).single()
+      if (!session) throw new Error('Could not load this exam session.')
+      const [{ data: exam }, { data: questionRows }, { data: answerRows }] = await Promise.all([
+        supabase.from('exams').select('duration_minutes').eq('id', session.exam_id).single(),
+        supabase.from('exam_questions').select('id,position,prompt,options').eq('exam_id', session.exam_id).order('position'),
+        supabase.from('candidate_answers').select('question_id,selected_option').eq('session_id', sessionId),
+      ])
+      if (!questionRows?.length) throw new Error('The organizer has not added questions to this exam yet.')
+      setSeconds((exam?.duration_minutes ?? 60) * 60); setQuestions(questionRows as Question[]); setAnswers(Object.fromEntries((answerRows ?? []).map((row) => [row.question_id, row.selected_option])))
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to start exam.') }
+    finally { setStarting(false) }
+  }
+
+  async function choose(option: number) {
+    const question = questions[index]
+    if (!question) return
+    setAnswers((prev) => ({ ...prev, [question.id]: option }))
+    const { error: saveError } = await supabase.from('candidate_answers').upsert({ session_id: sessionId, question_id: question.id, selected_option: option, answered_at: new Date().toISOString() })
+    if (saveError) setError('Your answer could not be saved. Check your connection before continuing.')
+    else setError('')
+  }
+
+  async function submit() {
+    const { error: submitError } = await supabase.rpc('submit_exam', { p_session_id: sessionId })
+    if (submitError) setError('Submission failed. Please check your connection and retry.')
+    else { setSubmitted(true); stream?.getTracks().forEach((track) => track.stop()) }
+  }
+
+  const question = questions[index]
+  if (submitted) return <div className="exam-done"><span className="candidate-icon"><Check size={22}/></span><div className="eyebrow">SUBMISSION RECEIVED</div><h1>Your exam is submitted</h1><p>Your result is pending recruiter review. Once approved, the 24-hour release countdown begins.</p></div>
+  if (questions.length && question) return <div className="exam-view"><header className="exam-bar"><span className="exam-live"><i/> EXAM IN PROGRESS</span><span className="exam-ai">{aiStatus} · {faceCount ?? "…"} face(s)</span><span>Question {index + 1} of {questions.length}</span><span className="exam-timer"><Clock3 size={15}/> {String(Math.floor(seconds / 60)).padStart(2,'0')}:{String(seconds % 60).padStart(2,'0')}</span><button className="button button-secondary" onClick={() => document.documentElement.requestFullscreen?.()}><Expand size={14}/> Fullscreen</button></header><main className="question-area"><div className="question-count">QUESTION {String(question.position).padStart(2, '0')}</div><h1>{question.prompt}</h1><div className="answer-options">{question.options.map((option, i) => <button key={i} className={`answer-option ${answers[question.id] === i ? 'selected' : ''}`} onClick={() => void choose(i)}><span>{String.fromCharCode(65 + i)}</span>{option}{answers[question.id] === i && <Check size={16}/>}</button>)}</div>{error && <div className="candidate-error">{error}</div>}<div className="question-controls"><button className="button button-secondary" disabled={index === 0} onClick={() => setIndex((i) => i - 1)}><ChevronLeft size={15}/> Previous</button><span>{Object.keys(answers).length} of {questions.length} answered</span>{index < questions.length - 1 ? <button className="button button-primary" onClick={() => setIndex((i) => i + 1)}>Next question <ChevronRight size={15}/></button> : <button className="button button-primary" onClick={() => void submit()}>Submit exam <Check size={15}/></button>}</div></main><aside className="exam-security"><ShieldCheck size={15}/> Your questions and answers are private to this exam.</aside></div>
+  return <section className="candidate-card preflight-card"><div className="candidate-icon"><Video size={22}/></div><div className="eyebrow">STEP 2 OF 3 · DEVICE CHECK</div><h1>Prepare your workspace</h1><p>We’ll check your camera and microphone, then capture a baseline image for this session.</p><div className="camera-preview">{stream ? <video ref={videoRef} autoPlay muted playsInline/> : <div className="camera-placeholder"><Video size={24}/><span>Camera preview appears here</span></div>}</div>{stream ? <div className="device-pass"><Check size={14}/> Camera and microphone connected</div> : <button className="button button-secondary camera-button" onClick={() => void enableCamera()}><Video size={15}/> Run device check</button>}{stream && <div className="device-pass">{aiStatus}</div>}<label className="consent-line"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)}/> I consent to the baseline image being stored privately for exam integrity review.</label>{error && <div className="candidate-error"><CircleAlert size={13}/> {error}</div>}<button className="button button-primary candidate-submit" disabled={!stream || !consent || starting} onClick={() => void captureBaseline()}>{starting ? <LoaderCircle className="spin" size={16}/> : <>Capture baseline and start <ChevronRight size={15}/></>}</button></section>
+}
