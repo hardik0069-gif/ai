@@ -7,10 +7,11 @@ CheatShield AI is a Next.js 15 and Supabase proctoring platform starter. Current
 1. In a new project, run [`supabase/migrations/001_phase1_schema.sql`](supabase/migrations/001_phase1_schema.sql) once in **SQL Editor → New query**.
 2. If you already ran migration 001, run [`supabase/migrations/002_exact_result_release.sql`](supabase/migrations/002_exact_result_release.sql) as a separate query. It keeps approval from extending the original 24-hour result deadline.
 3. Run [`supabase/migrations/003_realtime_video_signals.sql`](supabase/migrations/003_realtime_video_signals.sql) to add private WebRTC signaling.
-4. Fill `.env.local` with the Project URL, anon/publishable key, and server-only secret/service-role key. The `PIN_PEPPER` has been generated locally; do not rotate it after issuing PINs because existing hashes depend on it.
-5. In **Authentication → Providers**, enable email/password for staff and **Anonymous sign-ins** for candidates.
-6. Create a staff user in Supabase Auth. Promote the first owner in SQL Editor with `update public.users set role = 'owner' where email = 'you@example.com';`.
-7. Run `npm.cmd run dev`, sign in at `/staff/login`, create an assessment, publish it, and generate candidate credentials. Give each candidate the exam link, candidate ID, shared email, and one-time PIN.
+4. Run [`supabase/migrations/004_owner_analytics.sql`](supabase/migrations/004_owner_analytics.sql) to enable owner-only storage usage aggregation.
+5. Fill `.env.local` with the Project URL, anon/publishable key, and server-only secret/service-role key. The `PIN_PEPPER` has been generated locally; do not rotate it after issuing PINs because existing hashes depend on it.
+6. In **Authentication → Providers**, enable email/password for staff and **Anonymous sign-ins** for candidates.
+7. Create a staff user in Supabase Auth. Promote the first owner in SQL Editor with `update public.users set role = 'owner' where email = 'you@example.com';`.
+8. Run `npm.cmd run dev`, sign in at `/staff/login`, create an assessment, publish it, and generate candidate credentials. Give each candidate the exam link, candidate ID, shared email, and one-time PIN.
 
 Keep `.env.local` private. Never use the service-role secret in client code.
 
@@ -23,12 +24,13 @@ Keep `.env.local` private. Never use the service-role secret in client code.
 - Browser-side MediaPipe EfficientDet Lite0 cellphone detection. It is a lightweight device detector, not the requested YOLOv11 model.
 - Proctor Supabase Realtime alert feed, signed private evidence links, and recruiter result approval.
 - Peer-to-peer WebRTC candidate video with Supabase Realtime signaling. Direct connections use STUN only, so restrictive networks may prevent a connection.
+- Owner analytics suite with 20 live measures, session/violation/latency charts, recent activity, and private object-storage usage.
 - Owner headline analytics loaded from Supabase.
 
 ## Still to complete before production
 
 - The requested YOLOv11 model, iris gaze vectors, robust head-pose analysis, and a speech classifier aren’t implemented. Phone detection uses EfficientDet Lite0; microphone monitoring measures sustained audio level rather than speech content. Browser signals can be wrong and need human review.
-- The rest of the 20 analytics views, actual Supabase storage quota metrics, richer multi-question exam editor, role provisioning UI, and polished candidate result-release countdown remain.
+- The multi-question exam editor and staff role-provisioning UI remain. Storage usage reports bytes and object count; compare that with your current Supabase plan limit.
 - CDN access is needed at runtime for MediaPipe WASM/model assets.
 
 Run `npm.cmd run typecheck` and `npm.cmd run lint` to check the app.
