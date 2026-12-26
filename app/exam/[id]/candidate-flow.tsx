@@ -52,6 +52,7 @@ export function CandidateFlow({ sessionId }: { sessionId: string }) {
     let frame = 0
     let lastFrame = 0
     let missingTicks = 0
+    let gazeAwayStarted = 0
     let voiceStarted = 0
     let lastVoiceSignal = 0
     let sessionInfo: { exam_id: string; candidate_id: string; started_at: string } | null = null
@@ -86,7 +87,7 @@ export function CandidateFlow({ sessionId }: { sessionId: string }) {
         if (microphone) audioContext.createMediaStreamSource(new MediaStream([microphone])).connect(analyser)
         landmarker = await FaceLandmarker.createFromOptions(vision, {
           baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task', delegate: 'GPU' },
-          runningMode: 'VIDEO', numFaces: 3, outputFaceBlendshapes: false, outputFacialTransformationMatrixes: false,
+          runningMode: 'VIDEO', numFaces: 3, outputFaceBlendshapes: false, outputFacialTransformationMatrixes: true,
         })
         if (!cancelled) setAiStatus('Face monitor active · local browser inference')
         const tick = (now: number) => {
@@ -119,12 +120,23 @@ export function CandidateFlow({ sessionId }: { sessionId: string }) {
               const eyeBottom = lower.length ? lower.reduce((sum, value) => sum + value, 0) / lower.length : 0
               const irisY = (face[468].y + face[473].y) / 2
               gazeY = eyeBottom - eyeTop > 0.001 ? (irisY - eyeTop) / (eyeBottom - eyeTop) - 0.5 : 0
-              const outerLeft = Math.min(face[33].x, face[133].x, face[362].x, face[263].x)
-              const outerRight = Math.max(face[33].x, face[133].x, face[362].x, face[263].x)
-              const eyeWidth = outerRight - outerLeft
-              headYaw = eyeWidth > 0.001 ? (((face[1].x - outerLeft) / eyeWidth) - 0.5) * 100 : 0
-              headPitch = eyeBottom - eyeTop > 0.001 ? ((face[1].y - (eyeTop + eyeBottom) / 2) / (eyeBottom - eyeTop)) * 10 : 0
-              if (sessionInfo && (leftRatio < 0.16 || leftRatio > 0.84 || rightRatio < 0.16 || rightRatio > 0.84)) void recordSignal('OFF_SCREEN_GAZE', sessionInfo)
+              const matrix = result.facialTransformationMatrixes[0]
+              if (matrix?.rows === 4 && matrix.columns === 4 && matrix.data.length === 16) {
+                const m = matrix.data
+                const sinYaw = Math.max(-1, Math.min(1, m[8]))
+                const yaw = Math.asin(sinYaw)
+                const pitch = Math.abs(sinYaw) < 0.9999999 ? Math.atan2(-m[9], m[10]) : Math.atan2(m[6], m[5])
+                headYaw = yaw * (180 / Math.PI)
+                headPitch = pitch * (180 / Math.PI)
+              }
+              const eyesAway = Math.abs(gazeX) > 0.28 || Math.abs(gazeY) > 0.3
+              const headAway = (headYaw !== null && Math.abs(headYaw) > 28) || (headPitch !== null && Math.abs(headPitch) > 24)
+              if (eyesAway || headAway) {
+                if (!gazeAwayStarted) gazeAwayStarted = Date.now()
+                if (Date.now() - gazeAwayStarted >= 1800 && sessionInfo) void recordSignal('OFF_SCREEN_GAZE', sessionInfo)
+              } else gazeAwayStarted = 0
+            } else {
+              gazeAwayStarted = 0
             }
             if (analyser) {
               analyser.getFloatTimeDomainData(audioSamples)

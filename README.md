@@ -21,7 +21,7 @@ Keep `.env.local` private. Never use the service-role secret in client code.
 - Staff email/password sign-in and role checks.
 - Exam creation with private answer keys, publish/close controls, and batch candidate PIN generation. PINs are hashed and shown once.
 - Candidate PIN exchange, one-time candidate session binding, camera/microphone permission, consented compressed baseline capture, question loading, private answer persistence, countdown, and submit RPC.
-- Browser-side MediaPipe face count/head-position signals, Web Audio level-based speech activity heuristic, tab visibility signals, compressed violation snapshots, and telemetry writes.
+- Browser-side MediaPipe face count, iris-position gaze estimates, transformation-matrix head-pose angles, 1.8-second off-screen dwell detection, Web Audio level-based speech activity heuristic, tab visibility signals, compressed violation snapshots, and telemetry writes.
 - Browser-side YOLOv11n ONNX cellphone detection in a Web Worker. The model is downloaded from the configured public model URL on first use and inference runs locally in the candidate browser.
 - Proctor Supabase Realtime alert feed, signed private evidence links, and recruiter result approval.
 - Peer-to-peer WebRTC candidate video with Supabase Realtime signaling. Direct connections use STUN only, so restrictive networks may prevent a connection.
@@ -30,7 +30,7 @@ Keep `.env.local` private. Never use the service-role secret in client code.
 
 ## Still to complete before production
 
-- Iris gaze vectors, robust head-pose analysis, and a speech classifier aren’t implemented. Microphone monitoring measures sustained audio level rather than speech content. Browser signals can be wrong and need human review.
+- Gaze and head-pose estimates depend on camera position and lighting and should be reviewed as evidence, not treated as proof. Microphone monitoring measures sustained audio level rather than speech content; there is no speech classifier.
 - Storage usage reports bytes and object count; compare that with your current Supabase plan limit.
 - CDN access is needed at runtime for MediaPipe WASM/model assets.
 - The YOLOv11 ONNX model is fetched from Hugging Face at runtime. Set `NEXT_PUBLIC_YOLO11_MODEL_URL` to a compatible YOLO11 ONNX export if you host or use a different model. The configured mirror may have separate licensing terms; review the model’s license and suitability before production use.
