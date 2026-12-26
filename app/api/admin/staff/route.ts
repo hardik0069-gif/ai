@@ -23,7 +23,8 @@ export async function GET() {
 
 export async function PATCH(request: Request) {
   const auth = await ownerClient()
-  if (auth.response || !auth.userId) return auth.response
+  if (auth.response) return auth.response
+  if (!auth.userId) return NextResponse.json({ error: 'Owner access required.' }, { status: 403 })
   let body: unknown
   try { body = await request.json() } catch { return NextResponse.json({ error: 'Invalid request body.' }, { status: 400 }) }
   const parsed = z.object({ email: z.string().trim().email().max(254), role: z.enum(['pending', 'recruiter', 'proctor']) }).safeParse(body)

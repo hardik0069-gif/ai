@@ -52,6 +52,9 @@ export function CandidateFlow({ sessionId }: { sessionId: string }) {
     let lastObjectDetection = 0
     let audioContext: AudioContext | null = null
     let onVisibility: (() => void) | null = null
+    let onFullscreen: (() => void) | null = null
+    let onClipboard: ((event: Event) => void) | null = null
+    let onContextMenu: ((event: Event) => void) | null = null
     let analyser: AnalyserNode | null = null
     const audioSamples = new Float32Array(512)
     async function start() {
@@ -64,6 +67,12 @@ export function CandidateFlow({ sessionId }: { sessionId: string }) {
         sessionInfo = sessionResult.data
         onVisibility = () => { if (document.hidden && sessionInfo) void recordSignal('TAB_SWITCH', sessionInfo) }
         document.addEventListener('visibilitychange', onVisibility)
+        onFullscreen = () => { if (!document.fullscreenElement && sessionInfo) void recordSignal('FULLSCREEN_EXIT', sessionInfo) }
+        document.addEventListener('fullscreenchange', onFullscreen)
+        onClipboard = (event) => { event.preventDefault(); if (sessionInfo) void recordSignal('CLIPBOARD_LOCK', sessionInfo) }
+        onContextMenu = (event) => { event.preventDefault(); if (sessionInfo) void recordSignal('CLIPBOARD_LOCK', sessionInfo) }
+        for (const type of ['copy', 'cut', 'paste']) document.addEventListener(type, onClipboard)
+        document.addEventListener('contextmenu', onContextMenu)
         audioContext = new AudioContext()
         analyser = audioContext.createAnalyser()
         analyser.fftSize = 512
@@ -146,7 +155,14 @@ export function CandidateFlow({ sessionId }: { sessionId: string }) {
       await supabase.from('violations').insert({ session_id: sessionId, exam_id: info.exam_id, candidate_id: info.candidate_id, violation_type: type, severity, confidence: 0.6, snapshot_url, timestamp_ms: Math.max(0, now - new Date(info.started_at).getTime()), metadata: { source } })
     }
     void start()
-    return () => { cancelled = true; if (onVisibility) document.removeEventListener('visibilitychange', onVisibility); cancelAnimationFrame(frame); landmarker?.close(); objectDetector?.close(); void audioContext?.close() }
+    return () => {
+      cancelled = true
+      if (onVisibility) document.removeEventListener('visibilitychange', onVisibility)
+      if (onFullscreen) document.removeEventListener('fullscreenchange', onFullscreen)
+      if (onClipboard) for (const type of ['copy', 'cut', 'paste']) document.removeEventListener(type, onClipboard)
+      if (onContextMenu) document.removeEventListener('contextmenu', onContextMenu)
+      cancelAnimationFrame(frame); landmarker?.close(); objectDetector?.close(); void audioContext?.close()
+    }
   }, [stream, questions.length, submitted, sessionId, supabase])
 
   async function enableCamera() {
