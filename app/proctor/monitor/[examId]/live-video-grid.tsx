@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
-import { LoaderCircle, Video, Wifi } from 'lucide-react'
+import { ChevronLeft, ChevronRight, LoaderCircle, Video, Wifi } from 'lucide-react'
 import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision'
 import { createClient } from '@/lib/supabase/client'
 
@@ -15,6 +15,8 @@ export function LiveVideoGrid({ examId }: { examId: string }) {
   const [views, setViews] = useState<Record<string, PeerView>>({})
   const [message, setMessage] = useState('Connecting to live candidate sessions…')
   const [now, setNow] = useState(Date.now())
+  const [layout, setLayout] = useState<1 | 2 | 3>(2)
+  const [page, setPage] = useState(0)
   const peers = useRef(new Map<string, RTCPeerConnection>())
   const pendingIce = useRef(new Map<string, RTCIceCandidateInit[]>())
   const overlayTargets = useRef(new Map<string, OverlayTarget>())
@@ -158,8 +160,31 @@ export function LiveVideoGrid({ examId }: { examId: string }) {
   }, [client, examId])
 
   const entries = Object.entries(views)
+  const pageSize = layout * layout
+  const pageCount = Math.max(1, Math.ceil(entries.length / pageSize))
+  const currentPage = Math.min(page, pageCount - 1)
+  const visibleEntries = entries.slice(currentPage * pageSize, (currentPage + 1) * pageSize)
   const registerOverlay = useCallback((key: string, target: OverlayTarget | null) => { if (target) overlayTargets.current.set(key, target); else overlayTargets.current.delete(key) }, [])
-  return <section className="live-video-grid">{entries.length ? entries.map(([id, view], index) => { const stale = now - new Date(view.lastHeartbeat).getTime() > 45_000; return <motion.article className={`video-card ${stale ? 'video-flagged' : ''}`} key={id} layout initial={{ opacity: 0, y: 14, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 280, damping: 24, delay: index * .04 }} whileHover={{ y: -3 }}><div className="live-video-surface">{view.stream ? <RemoteVideo key={id} id={id} stream={view.stream} register={registerOverlay}/> : <div className="camera-placeholder"><LoaderCircle className="spin" size={22}/><span>{stale ? 'Candidate heartbeat lost' : 'Waiting for candidate camera…'}</span></div>}<span className="cam-status"><i/> {stale ? 'SESSION STALE' : view.connected ? 'CAMERA LIVE' : 'CONNECTING'}</span><span className="video-time"><Wifi size={12}/> {view.connected && !stale ? 'P2P CONNECTED' : stale ? 'HEARTBEAT LOST' : 'SIGNALING'}</span></div><div className="video-meta"><span className="video-person"><b>{view.candidateId}</b><small>{id}</small></span><span className={`status ${view.connected && !stale ? 'status-clear' : 'status-review'}`}><i/> {stale ? 'Stale' : view.connected ? 'Live' : 'Connecting'}</span></div></motion.article>}) : <div className="live-video-empty"><Video size={22}/><span>{message}</span></div>}</section>
+  return <div className="live-grid-wrap">
+    <div className="live-grid-toolbar">
+      <span>Candidate feeds <b>{entries.length}</b></span>
+      <div className="live-grid-controls">
+        <div className="layout-switch" role="group" aria-label="Candidate video layout">
+          {([1, 2, 3] as const).map((size) => <button key={size} type="button" aria-label={`${size} by ${size} grid`} aria-pressed={layout === size} className={layout === size ? 'active' : ''} onClick={() => { setLayout(size); setPage(0) }}>{size}×{size}</button>)}
+        </div>
+        {pageCount > 1 && <div className="live-grid-pager"><button type="button" aria-label="Previous candidate page" disabled={currentPage === 0} onClick={() => setPage((value) => Math.max(0, value - 1))}><ChevronLeft size={15}/></button><span>{currentPage + 1} / {pageCount}</span><button type="button" aria-label="Next candidate page" disabled={currentPage >= pageCount - 1} onClick={() => setPage((value) => Math.min(pageCount - 1, value + 1))}><ChevronRight size={15}/></button></div>}
+      </div>
+    </div>
+    <section className="live-video-grid" style={{ gridTemplateColumns: `repeat(${layout}, minmax(0, 1fr))` }}>
+      {visibleEntries.length ? visibleEntries.map(([id, view], index) => {
+        const stale = now - new Date(view.lastHeartbeat).getTime() > 45_000
+        return <motion.article className={`video-card ${stale ? 'video-flagged' : ''}`} key={id} layout initial={{ opacity: 0, y: 14, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 280, damping: 24, delay: index * .04 }} whileHover={{ y: -3 }}>
+          <div className="live-video-surface">{view.stream ? <RemoteVideo key={id} id={id} stream={view.stream} register={registerOverlay}/> : <div className="camera-placeholder"><LoaderCircle className="spin" size={22}/><span>{stale ? 'Candidate heartbeat lost' : 'Waiting for candidate camera…'}</span></div>}<span className="cam-status"><i/> {stale ? 'SESSION STALE' : view.connected ? 'CAMERA LIVE' : 'CONNECTING'}</span><span className="video-time"><Wifi size={12}/> {view.connected && !stale ? 'P2P CONNECTED' : stale ? 'HEARTBEAT LOST' : 'SIGNALING'}</span></div>
+          <div className="video-meta"><span className="video-person"><b>{view.candidateId}</b><small>{id}</small></span><span className={`status ${view.connected && !stale ? 'status-clear' : 'status-review'}`}><i/> {stale ? 'Stale' : view.connected ? 'Live' : 'Connecting'}</span></div>
+        </motion.article>
+      }) : <div className="live-video-empty"><Video size={22}/><span>{entries.length ? 'No candidate sessions on this page.' : message}</span></div>}
+    </section>
+  </div>
 }
 
 function RemoteVideo({ id, stream, register }: { id: string; stream: MediaStream; register: (id: string, target: OverlayTarget | null) => void }) {
