@@ -107,6 +107,32 @@ export function CandidateFlow({ sessionId }: { sessionId: string }) {
             const result = landmarker.detectForVideo(video, now)
             const faces = result.faceLandmarks
             setFaceCount(faces.length)
+            let gazeX: number | null = null
+            let gazeY: number | null = null
+            let headYaw: number | null = null
+            let headPitch: number | null = null
+            const face = faces[0]
+            if (face?.[468] && face[473] && face[33] && face[133] && face[362] && face[263]) {
+              const relative = (pointX: number, edgeA: number, edgeB: number) => {
+                const low = Math.min(edgeA, edgeB); const width = Math.abs(edgeA - edgeB)
+                return width > 0.001 ? (pointX - low) / width : 0.5
+              }
+              const leftRatio = relative(face[468].x, face[33].x, face[133].x)
+              const rightRatio = relative(face[473].x, face[362].x, face[263].x)
+              gazeX = ((leftRatio + rightRatio) / 2) - 0.5
+              const upper = [face[159].y, face[386].y].filter(Number.isFinite)
+              const lower = [face[145].y, face[374].y].filter(Number.isFinite)
+              const eyeTop = upper.length ? upper.reduce((sum, value) => sum + value, 0) / upper.length : 0
+              const eyeBottom = lower.length ? lower.reduce((sum, value) => sum + value, 0) / lower.length : 0
+              const irisY = (face[468].y + face[473].y) / 2
+              gazeY = eyeBottom - eyeTop > 0.001 ? (irisY - eyeTop) / (eyeBottom - eyeTop) - 0.5 : 0
+              const outerLeft = Math.min(face[33].x, face[133].x, face[362].x, face[263].x)
+              const outerRight = Math.max(face[33].x, face[133].x, face[362].x, face[263].x)
+              const eyeWidth = outerRight - outerLeft
+              headYaw = eyeWidth > 0.001 ? (((face[1].x - outerLeft) / eyeWidth) - 0.5) * 100 : 0
+              headPitch = eyeBottom - eyeTop > 0.001 ? ((face[1].y - (eyeTop + eyeBottom) / 2) / (eyeBottom - eyeTop)) * 10 : 0
+              if (sessionInfo && (leftRatio < 0.16 || leftRatio > 0.84 || rightRatio < 0.16 || rightRatio > 0.84)) void recordSignal('OFF_SCREEN_GAZE', sessionInfo)
+            }
             if (objectDetector && now - lastObjectDetection > 900) {
               lastObjectDetection = now
               const detected = objectDetector.detectForVideo(video, now).detections.some((item) => item.categories.some((category) => category.categoryName.toLowerCase() === 'cell phone' && category.score >= 0.62))
@@ -125,14 +151,12 @@ export function CandidateFlow({ sessionId }: { sessionId: string }) {
             }
             if (sessionInfo && Date.now() - lastTelemetry.current >= 10_000) {
               lastTelemetry.current = Date.now()
-              void supabase.from('telemetry').insert({ session_id: sessionId, exam_id: sessionInfo.exam_id, candidate_id: sessionInfo.candidate_id, fps_rate: 4, ai_latency_ms: Math.round(performance.now() - inferenceStarted), face_count: faces.length, ws_status: 'connected' })
+              void supabase.from('telemetry').insert({ session_id: sessionId, exam_id: sessionInfo.exam_id, candidate_id: sessionInfo.candidate_id, fps_rate: 4, ai_latency_ms: Math.round(performance.now() - inferenceStarted), face_count: faces.length, gaze_vector_x: gazeX, gaze_vector_y: gazeY, head_pose_yaw: headYaw, head_pose_pitch: headPitch, ws_status: 'connected' })
             }
             if (faces.length === 0) missingTicks += 1
             else missingTicks = 0
             if (sessionInfo && missingTicks >= 5) void recordSignal('MISSING_CANDIDATE', sessionInfo)
             if (sessionInfo && faces.length > 1) void recordSignal('MULTIPLE_FACES', sessionInfo)
-            const noseX = faces[0]?.[1]?.x
-            if (sessionInfo && noseX !== undefined && (noseX < 0.22 || noseX > 0.78)) void recordSignal('OFF_SCREEN_GAZE', sessionInfo)
           } catch { setAiStatus('Face monitor paused · camera unavailable') }
         }
         frame = requestAnimationFrame(tick)
