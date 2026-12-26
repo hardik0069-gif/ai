@@ -280,6 +280,10 @@ td { height: 58px; color: #d1dbe6; font-size: 12px; }
 .video-card:not(.video-flagged) .live-video-surface::after { content: ''; position: absolute; z-index: 2; inset: 7px; border: 1px solid rgba(103, 229, 211, .35); border-radius: 9px; pointer-events: none; animation: proctor-scan 3.4s ease-in-out infinite; }
 .video-flagged .live-video-surface::after { content: ''; position: absolute; z-index: 2; inset: 7px; border: 1px solid rgba(240, 151, 130, .5); border-radius: 9px; pointer-events: none; }
 .video-meta { min-height: 54px; padding: 10px 12px; }
+.monitor-stat-label { color: #afbdcb; font: 600 10px var(--font-mono); letter-spacing: .45px; }
+.monitor-stat>b { font-size: 25px; color: #f2f6fa; }
+.monitor-stat-note { color: #a9b6c5; font-size: 11px; }
+.monitor-stats-source { margin: -8px 0 14px; color: #99a8b8; font-size: 10px; }
 .live-feed .feed-item { overflow: hidden; }
 @keyframes proctor-scan { 0%,100% { opacity: .38; box-shadow: inset 0 0 0 rgba(101, 224, 207, 0); } 50% { opacity: .9; box-shadow: inset 0 0 24px rgba(101, 224, 207, .06); } }
 
