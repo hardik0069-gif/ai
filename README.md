@@ -9,7 +9,7 @@ CheatShield AI is a Next.js 15 and Supabase proctoring platform. Current routes 
 3. Run [`supabase/migrations/003_realtime_video_signals.sql`](supabase/migrations/003_realtime_video_signals.sql) to add private WebRTC signaling.
 4. Run [`supabase/migrations/004_owner_analytics.sql`](supabase/migrations/004_owner_analytics.sql) to enable owner-only storage usage aggregation.
 5. Run [`supabase/migrations/005_exam_proctor_assignments.sql`](supabase/migrations/005_exam_proctor_assignments.sql) to enable exam-scoped proctor access and permissions.
-6. Fill `.env.local` with the Project URL, anon/publishable key, and server-only secret/service-role key. The `PIN_PEPPER` has been generated locally; do not rotate it after issuing PINs because existing hashes depend on it.
+6. Fill `.env.local` with the Project URL, anon/publishable key, and server-only secret/service-role key. Set `SUPABASE_STORAGE_QUOTA_BYTES` to the storage capacity shown for your current Supabase plan to enable the owner dashboard’s capacity percentage. The `PIN_PEPPER` has been generated locally; do not rotate it after issuing PINs because existing hashes depend on it.
 7. In **Authentication → Providers**, enable email/password for staff and **Anonymous sign-ins** for candidates.
 8. Create a staff user in Supabase Auth. Promote the first owner in SQL Editor with `update public.users set role = 'owner' where email = 'you@example.com';`.
 9. Run `npm.cmd run dev`, sign in at `/staff/login`, create an assessment, publish it, generate candidate credentials, then assign existing proctor accounts to each exam. Give each candidate the exam link, candidate ID, shared email, and one-time PIN.
@@ -32,7 +32,7 @@ Keep `.env.local` private. Never use the service-role secret in client code.
 ## Still to complete before production
 
 - Gaze and head-pose estimates depend on camera position and lighting and should be reviewed as evidence, not treated as proof. Microphone monitoring measures sustained audio level as a voice-activity heuristic; it does not transcribe or classify speech.
-- Storage usage reports bytes and object count; compare that with your current Supabase plan limit.
+- Storage usage is read from Supabase object metadata. Configure the server-only `SUPABASE_STORAGE_QUOTA_BYTES` value to match your current plan so the dashboard can calculate used percentage and remaining capacity.
 - CDN access is needed at runtime for MediaPipe WASM/model assets.
 - The YOLOv11 ONNX model is fetched from Hugging Face at runtime. Set `NEXT_PUBLIC_YOLO11_MODEL_URL` to a compatible YOLO11 ONNX export if you host or use a different model. The configured mirror may have separate licensing terms; review the model’s license and suitability before production use.
 
@@ -41,7 +41,7 @@ Run `npm.cmd run typecheck` and `npm.cmd run lint` to check the app.
 ## Deploy to Vercel
 
 1. Push the repository to GitHub and import it into Vercel as a Next.js project.
-2. Add `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and `PIN_PEPPER` in the Vercel project’s environment variables for each deployment environment you use. Optionally add `NEXT_PUBLIC_YOLO11_MODEL_URL` to override the default model URL. Keep the service-role key and PIN pepper server-only.
+2. Add `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and `PIN_PEPPER` in the Vercel project’s environment variables for each deployment environment you use. Optionally add `NEXT_PUBLIC_YOLO11_MODEL_URL` to override the default model URL and `SUPABASE_STORAGE_QUOTA_BYTES` to configure storage capacity reporting. Keep the service-role key, PIN pepper, and quota setting server-only.
 3. Confirm migrations 001 through 005 have been run against the Supabase project. Enable email/password and anonymous auth providers.
 4. Deploy with the default Next.js build command. Check `/api/health`; it returns only generic configuration/database status and never includes credentials.
 5. Test staff login, candidate PIN login, baseline capture, exam submission, assigned proctor access, and result release in a non-production exam before inviting candidates.

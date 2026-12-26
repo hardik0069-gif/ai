@@ -59,6 +59,12 @@ export async function GET() {
   const audioEvents = violationRows.filter((row) => row.violation_type === 'BACKGROUND_SPEECH').length
   const highPriority = violationRows.filter((row) => row.severity === 'HIGH' || row.severity === 'CRITICAL').length
   const violationTypes = ['OFF_SCREEN_GAZE', 'BACKGROUND_SPEECH', 'TAB_SWITCH', 'FULLSCREEN_EXIT', 'CLIPBOARD_LOCK', 'MISSING_CANDIDATE', 'MULTIPLE_FACES', 'CELL_PHONE_DETECTED']
+  const configuredQuota = Number(process.env.SUPABASE_STORAGE_QUOTA_BYTES)
+  const storageQuotaBytes = Number.isSafeInteger(configuredQuota) && configuredQuota > 0 ? configuredQuota : null
+  const storageUsedBytes = storage.error ? null : Number(storage.data?.[0]?.used_bytes ?? 0)
+  const storagePercent = storageUsedBytes !== null && storageQuotaBytes !== null
+    ? Math.min(100, Math.round((storageUsedBytes / storageQuotaBytes) * 1000) / 10)
+    : null
 
   return NextResponse.json({
     totalExams: examCount.count ?? 0,
@@ -66,8 +72,10 @@ export async function GET() {
     violationsFlagged: violationCount.count ?? 0,
     avgLatencyMs: average(latency) === null ? null : Math.round(average(latency)!),
     telemetryPoints: telemetryRows.length,
-    storageUsedBytes: storage.error ? null : Number(storage.data?.[0]?.used_bytes ?? 0),
+    storageUsedBytes,
     storageObjects: storage.error ? null : Number(storage.data?.[0]?.object_count ?? 0),
+    storageQuotaBytes,
+    storagePercent,
     analytics: {
       candidateCredentials: candidateCount.count ?? 0,
       sessionsLastSevenDays: sessionRows.length,
