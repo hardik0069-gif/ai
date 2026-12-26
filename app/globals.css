@@ -256,3 +256,20 @@ td { height: 58px; color: #d1dbe6; font-size: 12px; }
 @media (prefers-reduced-motion: reduce) {
   *,*::before,*::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+.live-video-surface { height: auto; min-height: 180px; aspect-ratio: 4 / 3; border-radius: 12px; }
+.remote-video,.face-overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
+.remote-video { object-fit: cover; }
+.face-overlay { z-index: 1; pointer-events: none; }
+.cam-status,.video-time { z-index: 3; }
+.video-card { border-radius: 13px; border-color: rgba(164, 181, 202, .17); background: #111a27; transition: border-color .2s ease, box-shadow .2s ease; }
+.video-card:hover { border-color: rgba(101, 224, 207, .4); box-shadow: 0 14px 30px rgba(0, 0, 0, .2); }
+.video-card:not(.video-flagged) .live-video-surface::after { content: ''; position: absolute; z-index: 2; inset: 7px; border: 1px solid rgba(103, 229, 211, .35); border-radius: 9px; pointer-events: none; animation: proctor-scan 3.4s ease-in-out infinite; }
+.video-flagged .live-video-surface::after { content: ''; position: absolute; z-index: 2; inset: 7px; border: 1px solid rgba(240, 151, 130, .5); border-radius: 9px; pointer-events: none; }
+.video-meta { min-height: 54px; padding: 10px 12px; }
+.live-feed .feed-item { overflow: hidden; }
+@keyframes proctor-scan { 0%,100% { opacity: .38; box-shadow: inset 0 0 0 rgba(101, 224, 207, 0); } 50% { opacity: .9; box-shadow: inset 0 0 24px rgba(101, 224, 207, .06); } }
+
+@media (max-width: 680px) {
+  .live-video-surface { min-height: 0; }
+}

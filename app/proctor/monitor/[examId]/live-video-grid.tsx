@@ -1,12 +1,15 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { motion } from 'framer-motion'
 import { LoaderCircle, Video, Wifi } from 'lucide-react'
+import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision'
 import { createClient } from '@/lib/supabase/client'
 
 type Session = { id: string; candidate_id: string; started_at: string; last_heartbeat_at: string }
 type Signal = { session_id: string; sender_id: string; signal_type: 'offer' | 'answer' | 'ice'; payload: RTCSessionDescriptionInit | RTCIceCandidateInit }
 type PeerView = { candidateId: string; stream?: MediaStream; connected: boolean; lastHeartbeat: string }
+type OverlayTarget = { video: HTMLVideoElement; canvas: HTMLCanvasElement; landmarks: { x: number; y: number }[] | null }
 
 export function LiveVideoGrid({ examId }: { examId: string }) {
   const [views, setViews] = useState<Record<string, PeerView>>({})
@@ -14,10 +17,74 @@ export function LiveVideoGrid({ examId }: { examId: string }) {
   const [now, setNow] = useState(Date.now())
   const peers = useRef(new Map<string, RTCPeerConnection>())
   const pendingIce = useRef(new Map<string, RTCIceCandidateInit[]>())
+  const overlayTargets = useRef(new Map<string, OverlayTarget>())
   const started = useRef(false)
   const client = createClient()
 
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 10_000); return () => window.clearInterval(timer) }, [])
+
+  useEffect(() => {
+    let disposed = false
+    let animationFrame = 0
+    let landmarker: FaceLandmarker | null = null
+    let lastInference = 0
+    let targetIndex = 0
+    const targetsRef = overlayTargets.current
+    async function startOverlay() {
+      try {
+        const vision = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm')
+        const model = await FaceLandmarker.createFromOptions(vision, {
+          baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task', delegate: 'GPU' },
+          runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: false, outputFacialTransformationMatrixes: false,
+        })
+        if (disposed) { model.close(); return }
+        landmarker = model
+        const draw = (now: number) => {
+          if (disposed) return
+          const targets = [...targetsRef.values()]
+          if (landmarker && targets.length && now - lastInference >= 250) {
+            lastInference = now
+            const target = targets[targetIndex % targets.length]
+            targetIndex += 1
+            if (target.video.readyState >= 2) {
+              try { target.landmarks = landmarker.detectForVideo(target.video, now).faceLandmarks[0] ?? null } catch { target.landmarks = null }
+            }
+          }
+          for (const target of targets) {
+            const width = target.video.videoWidth
+            const height = target.video.videoHeight
+            if (!width || !height) continue
+            if (target.canvas.width !== width || target.canvas.height !== height) { target.canvas.width = width; target.canvas.height = height }
+            const context = target.canvas.getContext('2d')
+            if (!context) continue
+            context.clearRect(0, 0, width, height)
+            const face = target.landmarks
+            if (!face?.length) continue
+            let minX = 1; let minY = 1; let maxX = 0; let maxY = 0
+            for (const point of face) { minX = Math.min(minX, point.x); minY = Math.min(minY, point.y); maxX = Math.max(maxX, point.x); maxY = Math.max(maxY, point.y) }
+            context.strokeStyle = 'rgba(87, 235, 213, .9)'
+            context.lineWidth = Math.max(2, width / 480)
+            context.shadowColor = '#51dec9'
+            context.shadowBlur = 12
+            context.strokeRect(minX * width, minY * height, (maxX - minX) * width, (maxY - minY) * height)
+            const irisLeft = face[468]; const irisRight = face[473]
+            if (irisLeft && irisRight) {
+              const eyeX = ((face[33].x + face[133].x + face[362].x + face[263].x) / 4) * width
+              const eyeY = ((face[159].y + face[145].y + face[386].y + face[374].y) / 4) * height
+              const irisX = ((irisLeft.x + irisRight.x) / 2) * width
+              const irisY = ((irisLeft.y + irisRight.y) / 2) * height
+              context.beginPath(); context.moveTo(eyeX, eyeY); context.lineTo(irisX, irisY); context.stroke()
+              context.fillStyle = '#9affec'; context.beginPath(); context.arc(irisX, irisY, Math.max(3, width / 180), 0, Math.PI * 2); context.fill()
+            }
+          }
+          animationFrame = requestAnimationFrame(draw)
+        }
+        animationFrame = requestAnimationFrame(draw)
+      } catch { /* Live video remains available if overlay assets or GPU support are unavailable. */ }
+    }
+    void startOverlay()
+    return () => { disposed = true; cancelAnimationFrame(animationFrame); landmarker?.close(); targetsRef.clear() }
+  }, [])
 
   useEffect(() => {
     let disposed = false
@@ -91,11 +158,19 @@ export function LiveVideoGrid({ examId }: { examId: string }) {
   }, [client, examId])
 
   const entries = Object.entries(views)
-  return <section className="live-video-grid">{entries.length ? entries.map(([id, view]) => { const stale = now - new Date(view.lastHeartbeat).getTime() > 45_000; return <article className={`video-card ${stale ? 'video-flagged' : ''}`} key={id}><div className="live-video-surface">{view.stream ? <RemoteVideo stream={view.stream}/> : <div className="camera-placeholder"><LoaderCircle className="spin" size={22}/><span>{stale ? 'Candidate heartbeat lost' : 'Waiting for candidate camera…'}</span></div>}<span className="cam-status"><i/> {stale ? 'SESSION STALE' : view.connected ? 'CAMERA LIVE' : 'CONNECTING'}</span><span className="video-time"><Wifi size={12}/> {view.connected && !stale ? 'P2P CONNECTED' : stale ? 'HEARTBEAT LOST' : 'SIGNALING'}</span></div><div className="video-meta"><span className="video-person"><b>{view.candidateId}</b><small>{id}</small></span><span className={`status ${view.connected && !stale ? 'status-clear' : 'status-review'}`}><i/> {stale ? 'Stale' : view.connected ? 'Live' : 'Connecting'}</span></div></article>}) : <div className="live-video-empty"><Video size={22}/><span>{message}</span></div>}</section>
+  const registerOverlay = useCallback((key: string, target: OverlayTarget | null) => { if (target) overlayTargets.current.set(key, target); else overlayTargets.current.delete(key) }, [])
+  return <section className="live-video-grid">{entries.length ? entries.map(([id, view], index) => { const stale = now - new Date(view.lastHeartbeat).getTime() > 45_000; return <motion.article className={`video-card ${stale ? 'video-flagged' : ''}`} key={id} layout initial={{ opacity: 0, y: 14, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 280, damping: 24, delay: index * .04 }} whileHover={{ y: -3 }}><div className="live-video-surface">{view.stream ? <RemoteVideo key={id} id={id} stream={view.stream} register={registerOverlay}/> : <div className="camera-placeholder"><LoaderCircle className="spin" size={22}/><span>{stale ? 'Candidate heartbeat lost' : 'Waiting for candidate camera…'}</span></div>}<span className="cam-status"><i/> {stale ? 'SESSION STALE' : view.connected ? 'CAMERA LIVE' : 'CONNECTING'}</span><span className="video-time"><Wifi size={12}/> {view.connected && !stale ? 'P2P CONNECTED' : stale ? 'HEARTBEAT LOST' : 'SIGNALING'}</span></div><div className="video-meta"><span className="video-person"><b>{view.candidateId}</b><small>{id}</small></span><span className={`status ${view.connected && !stale ? 'status-clear' : 'status-review'}`}><i/> {stale ? 'Stale' : view.connected ? 'Live' : 'Connecting'}</span></div></motion.article>}) : <div className="live-video-empty"><Video size={22}/><span>{message}</span></div>}</section>
 }
 
-function RemoteVideo({ stream }: { stream: MediaStream }) {
+function RemoteVideo({ id, stream, register }: { id: string; stream: MediaStream; register: (id: string, target: OverlayTarget | null) => void }) {
   const video = useRef<HTMLVideoElement>(null)
-  useEffect(() => { if (video.current) video.current.srcObject = stream }, [stream])
-  return <video className="remote-video" ref={video} autoPlay playsInline/>
+  const canvas = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    if (!video.current || !canvas.current) return
+    video.current.srcObject = stream
+    const target: OverlayTarget = { video: video.current, canvas: canvas.current, landmarks: null }
+    register(id, target)
+    return () => register(id, null)
+  }, [id, register, stream])
+  return <><video className="remote-video" ref={video} autoPlay playsInline/><canvas className="face-overlay" ref={canvas} aria-hidden="true"/></>
 }

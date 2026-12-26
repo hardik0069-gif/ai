@@ -1,6 +1,6 @@
 # CheatShield AI
 
-CheatShield AI is a Next.js 15 and Supabase proctoring platform starter. Current routes are `/` (workspace), `/staff/login`, `/admin/analytics`, `/proctor/monitor/[examId]`, and `/exam/[id]`.
+CheatShield AI is a Next.js 15 and Supabase proctoring platform. Current routes are `/` (role-aware workspace), `/staff/login`, `/recruiter/dashboard`, `/admin/analytics`, `/proctor/monitor/[examId]`, and `/exam/[id]`.
 
 ## Set up Supabase
 
@@ -23,14 +23,15 @@ Keep `.env.local` private. Never use the service-role secret in client code.
 - Candidate PIN exchange, one-time candidate session binding, camera/microphone permission, consented compressed baseline capture, question loading, private answer persistence, countdown, and submit RPC.
 - Browser-side MediaPipe face count, iris-position gaze estimates, transformation-matrix head-pose angles, 1.8-second off-screen dwell detection, Web Audio level-based speech activity heuristic, tab visibility signals, compressed violation snapshots, and telemetry writes.
 - Browser-side YOLOv11n ONNX cellphone detection in a Web Worker. The model is downloaded from the configured public model URL on first use and inference runs locally in the candidate browser.
-- Proctor Supabase Realtime alert feed, signed private evidence links, and recruiter result approval.
+- Proctor Supabase Realtime alert feed, signed private evidence links, recruiter result approval, and a shared client-side face tracker that draws live face boxes and iris-direction vectors on each feed canvas.
 - Peer-to-peer WebRTC candidate video with Supabase Realtime signaling. Direct connections use STUN only, so restrictive networks may prevent a connection.
 - Owner analytics suite with 20 live measures, session/violation/latency charts, recent activity, and private object-storage usage.
 - Owner headline analytics loaded from Supabase.
+- Spring-animated session cards and slide-in live alerts, with pulsing scan frames around connected camera feeds and reduced-motion support.
 
 ## Still to complete before production
 
-- Gaze and head-pose estimates depend on camera position and lighting and should be reviewed as evidence, not treated as proof. Microphone monitoring measures sustained audio level rather than speech content; there is no speech classifier.
+- Gaze and head-pose estimates depend on camera position and lighting and should be reviewed as evidence, not treated as proof. Microphone monitoring measures sustained audio level as a voice-activity heuristic; it does not transcribe or classify speech.
 - Storage usage reports bytes and object count; compare that with your current Supabase plan limit.
 - CDN access is needed at runtime for MediaPipe WASM/model assets.
 - The YOLOv11 ONNX model is fetched from Hugging Face at runtime. Set `NEXT_PUBLIC_YOLO11_MODEL_URL` to a compatible YOLO11 ONNX export if you host or use a different model. The configured mirror may have separate licensing terms; review the model’s license and suitability before production use.
