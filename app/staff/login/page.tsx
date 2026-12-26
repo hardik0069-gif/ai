@@ -21,7 +21,8 @@ export default function StaffLogin() {
     if (!response.ok || !['owner', 'recruiter', 'proctor'].includes(data.role)) {
       await createClient().auth.signOut(); setError('This account does not have an approved staff role.'); setBusy(false); return
     }
-    if (data.role === 'proctor') {
+    if (data.role === 'recruiter') router.push('/recruiter/dashboard')
+    else if (data.role === 'proctor') {
       const examsResponse = await fetch('/api/exams')
       const examData = await examsResponse.json()
       if (!examsResponse.ok || !examData.exams?.length) { setError('Your owner needs to assign you to an exam first.'); setBusy(false); return }
