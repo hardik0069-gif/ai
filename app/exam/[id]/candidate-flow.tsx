@@ -30,6 +30,13 @@ export function CandidateFlow({ sessionId }: { sessionId: string }) {
   useEffect(() => () => stream?.getTracks().forEach((track) => track.stop()), [stream])
   useEffect(() => { if (!questions.length || submitted) return; const timer = window.setInterval(() => setSeconds((s) => Math.max(0, s - 1)), 1000); return () => window.clearInterval(timer) }, [questions.length, submitted])
   useEffect(() => {
+    if (!questions.length || submitted) return
+    const heartbeat = async () => { await supabase.from('exam_sessions').update({ last_heartbeat_at: new Date().toISOString() }).eq('id', sessionId) }
+    void heartbeat()
+    const timer = window.setInterval(() => void heartbeat(), 15_000)
+    return () => window.clearInterval(timer)
+  }, [questions.length, submitted, sessionId, supabase])
+  useEffect(() => {
     if (seconds !== 0 || !questions.length || submitted) return
     void supabase.rpc('submit_exam', { p_session_id: sessionId }).then(({ error: submitError }) => {
       if (submitError) setError('Time expired, but automatic submission failed. Please press Submit exam now.')

@@ -4,17 +4,20 @@ import { useEffect, useRef, useState } from 'react'
 import { LoaderCircle, Video, Wifi } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 
-type Session = { id: string; candidate_id: string; started_at: string }
+type Session = { id: string; candidate_id: string; started_at: string; last_heartbeat_at: string }
 type Signal = { session_id: string; sender_id: string; signal_type: 'offer' | 'answer' | 'ice'; payload: RTCSessionDescriptionInit | RTCIceCandidateInit }
-type PeerView = { candidateId: string; stream?: MediaStream; connected: boolean }
+type PeerView = { candidateId: string; stream?: MediaStream; connected: boolean; lastHeartbeat: string }
 
 export function LiveVideoGrid({ examId }: { examId: string }) {
   const [views, setViews] = useState<Record<string, PeerView>>({})
   const [message, setMessage] = useState('Connecting to live candidate sessions…')
+  const [now, setNow] = useState(Date.now())
   const peers = useRef(new Map<string, RTCPeerConnection>())
   const pendingIce = useRef(new Map<string, RTCIceCandidateInit[]>())
   const started = useRef(false)
   const client = createClient()
+
+  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 10_000); return () => window.clearInterval(timer) }, [])
 
   useEffect(() => {
     let disposed = false
@@ -23,15 +26,18 @@ export function LiveVideoGrid({ examId }: { examId: string }) {
     const channel = client.channel(`proctor-video-${examId}`)
     function getPeer(session: Session) {
       let peer = peerConnections.get(session.id)
-      if (peer) return peer
+      if (peer) {
+        setViews((current) => ({ ...current, [session.id]: { ...current[session.id], candidateId: session.candidate_id, lastHeartbeat: session.last_heartbeat_at } }))
+        return peer
+      }
       peer = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] })
       peerConnections.set(session.id, peer)
-      setViews((current) => ({ ...current, [session.id]: { candidateId: session.candidate_id, connected: false } }))
+      setViews((current) => ({ ...current, [session.id]: { candidateId: session.candidate_id, connected: false, lastHeartbeat: session.last_heartbeat_at } }))
       peer.ontrack = (event) => {
         const media = event.streams[0]
-        if (media) setViews((current) => ({ ...current, [session.id]: { candidateId: session.candidate_id, stream: media, connected: true } }))
+        if (media) setViews((current) => ({ ...current, [session.id]: { candidateId: session.candidate_id, stream: media, connected: true, lastHeartbeat: session.last_heartbeat_at } }))
       }
-      peer.onconnectionstatechange = () => setViews((current) => ({ ...current, [session.id]: { ...current[session.id], candidateId: session.candidate_id, connected: peer?.connectionState === 'connected' } }))
+      peer.onconnectionstatechange = () => setViews((current) => ({ ...current, [session.id]: { ...current[session.id], candidateId: session.candidate_id, lastHeartbeat: session.last_heartbeat_at, connected: peer?.connectionState === 'connected' } }))
       peer.onicecandidate = (event) => {
         if (event.candidate && userId) void client.from('rtc_signals').insert({ exam_id: examId, session_id: session.id, sender_id: userId, signal_type: 'ice', payload: event.candidate.toJSON() })
       }
@@ -55,7 +61,7 @@ export function LiveVideoGrid({ examId }: { examId: string }) {
       } catch { setMessage('A camera peer connection failed. Candidate may need to reload.') }
     }
     async function loadSessions() {
-      const { data, error } = await client.from('exam_sessions').select('id,candidate_id,started_at').eq('exam_id', examId).eq('status', 'in_progress')
+      const { data, error } = await client.from('exam_sessions').select('id,candidate_id,started_at,last_heartbeat_at').eq('exam_id', examId).eq('status', 'in_progress')
       if (error) { if (!disposed) setMessage('Sign in as this exam’s recruiter or owner to view live video.'); return }
       const sessions = (data ?? []) as Session[]
       if (!sessions.length) { setMessage('Waiting for candidates to finish device setup…'); return }
@@ -74,7 +80,7 @@ export function LiveVideoGrid({ examId }: { examId: string }) {
       userId = user.id
       channel.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'rtc_signals', filter: `exam_id=eq.${examId}` }, async (payload) => {
         const signal = payload.new as Signal
-        const { data } = await client.from('exam_sessions').select('id,candidate_id,started_at').eq('id', signal.session_id).eq('status', 'in_progress').maybeSingle()
+        const { data } = await client.from('exam_sessions').select('id,candidate_id,started_at,last_heartbeat_at').eq('id', signal.session_id).eq('status', 'in_progress').maybeSingle()
         if (data) await handleSignal(signal, data as Session)
       }).on('postgres_changes', { event: '*', schema: 'public', table: 'exam_sessions', filter: `exam_id=eq.${examId}` }, () => { void loadSessions() }).subscribe(() => {
         if (!started.current) { started.current = true; void loadSessions() }
@@ -85,7 +91,7 @@ export function LiveVideoGrid({ examId }: { examId: string }) {
   }, [client, examId])
 
   const entries = Object.entries(views)
-  return <section className="live-video-grid">{entries.length ? entries.map(([id, view]) => <article className="video-card" key={id}><div className="live-video-surface">{view.stream ? <RemoteVideo stream={view.stream}/> : <div className="camera-placeholder"><LoaderCircle className="spin" size={22}/><span>Waiting for candidate camera…</span></div>}<span className="cam-status"><i/> {view.connected ? 'CAMERA LIVE' : 'CONNECTING'}</span><span className="video-time"><Wifi size={12}/> {view.connected ? 'P2P CONNECTED' : 'SIGNALING'}</span></div><div className="video-meta"><span className="video-person"><b>{view.candidateId}</b><small>{id}</small></span><span className={`status ${view.connected ? 'status-clear' : 'status-review'}`}><i/> {view.connected ? 'Live' : 'Connecting'}</span></div></article>) : <div className="live-video-empty"><Video size={22}/><span>{message}</span></div>}</section>
+  return <section className="live-video-grid">{entries.length ? entries.map(([id, view]) => { const stale = now - new Date(view.lastHeartbeat).getTime() > 45_000; return <article className={`video-card ${stale ? 'video-flagged' : ''}`} key={id}><div className="live-video-surface">{view.stream ? <RemoteVideo stream={view.stream}/> : <div className="camera-placeholder"><LoaderCircle className="spin" size={22}/><span>{stale ? 'Candidate heartbeat lost' : 'Waiting for candidate camera…'}</span></div>}<span className="cam-status"><i/> {stale ? 'SESSION STALE' : view.connected ? 'CAMERA LIVE' : 'CONNECTING'}</span><span className="video-time"><Wifi size={12}/> {view.connected && !stale ? 'P2P CONNECTED' : stale ? 'HEARTBEAT LOST' : 'SIGNALING'}</span></div><div className="video-meta"><span className="video-person"><b>{view.candidateId}</b><small>{id}</small></span><span className={`status ${view.connected && !stale ? 'status-clear' : 'status-review'}`}><i/> {stale ? 'Stale' : view.connected ? 'Live' : 'Connecting'}</span></div></article>}) : <div className="live-video-empty"><Video size={22}/><span>{message}</span></div>}</section>
 }
 
 function RemoteVideo({ stream }: { stream: MediaStream }) {
