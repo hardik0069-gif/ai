@@ -49,7 +49,14 @@ export async function GET() {
   if (!profile || !['owner', 'recruiter', 'proctor'].includes(profile.role)) return NextResponse.json({ error: 'Staff access required.' }, { status: 403 })
   const admin = createAdminClient()
   let query = admin.from('exams').select('id,title,status,created_at,shared_email_alias,duration_minutes').order('created_at', { ascending: false }).limit(100)
-  if (profile.role !== 'owner') query = query.eq('recruiter_id', user.id)
+  if (profile.role === 'recruiter') query = query.eq('recruiter_id', user.id)
+  if (profile.role === 'proctor') {
+    const { data: assignments, error: assignmentError } = await admin.from('exam_proctors').select('exam_id').eq('proctor_id', user.id)
+    if (assignmentError) return NextResponse.json({ error: 'Could not load proctor assignments. Run migration 005.' }, { status: 500 })
+    const examIds = (assignments ?? []).map((item) => item.exam_id)
+    if (!examIds.length) return NextResponse.json({ exams: [] })
+    query = query.in('id', examIds)
+  }
   const { data, error } = await query
   if (error) return NextResponse.json({ error: 'Could not load exams.' }, { status: 500 })
   return NextResponse.json({ exams: data ?? [] })

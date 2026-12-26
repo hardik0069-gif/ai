@@ -8,10 +8,11 @@ CheatShield AI is a Next.js 15 and Supabase proctoring platform starter. Current
 2. If you already ran migration 001, run [`supabase/migrations/002_exact_result_release.sql`](supabase/migrations/002_exact_result_release.sql) as a separate query. It keeps approval from extending the original 24-hour result deadline.
 3. Run [`supabase/migrations/003_realtime_video_signals.sql`](supabase/migrations/003_realtime_video_signals.sql) to add private WebRTC signaling.
 4. Run [`supabase/migrations/004_owner_analytics.sql`](supabase/migrations/004_owner_analytics.sql) to enable owner-only storage usage aggregation.
-5. Fill `.env.local` with the Project URL, anon/publishable key, and server-only secret/service-role key. The `PIN_PEPPER` has been generated locally; do not rotate it after issuing PINs because existing hashes depend on it.
-6. In **Authentication → Providers**, enable email/password for staff and **Anonymous sign-ins** for candidates.
-7. Create a staff user in Supabase Auth. Promote the first owner in SQL Editor with `update public.users set role = 'owner' where email = 'you@example.com';`.
-8. Run `npm.cmd run dev`, sign in at `/staff/login`, create an assessment, publish it, and generate candidate credentials. Give each candidate the exam link, candidate ID, shared email, and one-time PIN.
+5. Run [`supabase/migrations/005_exam_proctor_assignments.sql`](supabase/migrations/005_exam_proctor_assignments.sql) to enable exam-scoped proctor access and permissions.
+6. Fill `.env.local` with the Project URL, anon/publishable key, and server-only secret/service-role key. The `PIN_PEPPER` has been generated locally; do not rotate it after issuing PINs because existing hashes depend on it.
+7. In **Authentication → Providers**, enable email/password for staff and **Anonymous sign-ins** for candidates.
+8. Create a staff user in Supabase Auth. Promote the first owner in SQL Editor with `update public.users set role = 'owner' where email = 'you@example.com';`.
+9. Run `npm.cmd run dev`, sign in at `/staff/login`, create an assessment, publish it, generate candidate credentials, then assign existing proctor accounts to each exam. Give each candidate the exam link, candidate ID, shared email, and one-time PIN.
 
 Keep `.env.local` private. Never use the service-role secret in client code.
 
