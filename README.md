@@ -35,3 +35,13 @@ Keep `.env.local` private. Never use the service-role secret in client code.
 - CDN access is needed at runtime for MediaPipe WASM/model assets.
 
 Run `npm.cmd run typecheck` and `npm.cmd run lint` to check the app.
+
+## Deploy to Vercel
+
+1. Push the repository to GitHub and import it into Vercel as a Next.js project.
+2. Add `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and `PIN_PEPPER` in the Vercel project’s environment variables for each deployment environment you use. Keep the service-role key and PIN pepper server-only.
+3. Confirm migrations 001 through 005 have been run against the Supabase project. Enable email/password and anonymous auth providers.
+4. Deploy with the default Next.js build command. Check `/api/health`; it returns only generic configuration/database status and never includes credentials.
+5. Test staff login, candidate PIN login, baseline capture, exam submission, assigned proctor access, and result release in a non-production exam before inviting candidates.
+
+Use the same `PIN_PEPPER` across deployments after credentials have been issued. Changing it invalidates existing candidate PIN hashes.
