@@ -22,7 +22,7 @@ Keep `.env.local` private. Never use the service-role secret in client code.
 - Exam creation with private answer keys, publish/close controls, and batch candidate PIN generation. PINs are hashed and shown once.
 - Candidate PIN exchange, one-time candidate session binding, camera/microphone permission, consented compressed baseline capture, question loading, private answer persistence, countdown, and submit RPC.
 - Browser-side MediaPipe face count/head-position signals, Web Audio level-based speech activity heuristic, tab visibility signals, compressed violation snapshots, and telemetry writes.
-- Browser-side MediaPipe EfficientDet Lite0 cellphone detection. It is a lightweight device detector, not the requested YOLOv11 model.
+- Browser-side YOLOv11n ONNX cellphone detection in a Web Worker. The model is downloaded from the configured public model URL on first use and inference runs locally in the candidate browser.
 - Proctor Supabase Realtime alert feed, signed private evidence links, and recruiter result approval.
 - Peer-to-peer WebRTC candidate video with Supabase Realtime signaling. Direct connections use STUN only, so restrictive networks may prevent a connection.
 - Owner analytics suite with 20 live measures, session/violation/latency charts, recent activity, and private object-storage usage.
@@ -30,16 +30,17 @@ Keep `.env.local` private. Never use the service-role secret in client code.
 
 ## Still to complete before production
 
-- The requested YOLOv11 model, iris gaze vectors, robust head-pose analysis, and a speech classifier aren’t implemented. Phone detection uses EfficientDet Lite0; microphone monitoring measures sustained audio level rather than speech content. Browser signals can be wrong and need human review.
-- The multi-question exam editor and staff role-provisioning UI remain. Storage usage reports bytes and object count; compare that with your current Supabase plan limit.
+- Iris gaze vectors, robust head-pose analysis, and a speech classifier aren’t implemented. Microphone monitoring measures sustained audio level rather than speech content. Browser signals can be wrong and need human review.
+- Storage usage reports bytes and object count; compare that with your current Supabase plan limit.
 - CDN access is needed at runtime for MediaPipe WASM/model assets.
+- The YOLOv11 ONNX model is fetched from Hugging Face at runtime. Set `NEXT_PUBLIC_YOLO11_MODEL_URL` to a compatible YOLO11 ONNX export if you host or use a different model. The configured mirror may have separate licensing terms; review the model’s license and suitability before production use.
 
 Run `npm.cmd run typecheck` and `npm.cmd run lint` to check the app.
 
 ## Deploy to Vercel
 
 1. Push the repository to GitHub and import it into Vercel as a Next.js project.
-2. Add `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and `PIN_PEPPER` in the Vercel project’s environment variables for each deployment environment you use. Keep the service-role key and PIN pepper server-only.
+2. Add `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and `PIN_PEPPER` in the Vercel project’s environment variables for each deployment environment you use. Optionally add `NEXT_PUBLIC_YOLO11_MODEL_URL` to override the default model URL. Keep the service-role key and PIN pepper server-only.
 3. Confirm migrations 001 through 005 have been run against the Supabase project. Enable email/password and anonymous auth providers.
 4. Deploy with the default Next.js build command. Check `/api/health`; it returns only generic configuration/database status and never includes credentials.
 5. Test staff login, candidate PIN login, baseline capture, exam submission, assigned proctor access, and result release in a non-production exam before inviting candidates.
