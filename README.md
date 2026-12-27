@@ -19,7 +19,7 @@ Keep `.env.local` private. Never use the service-role secret in client code.
 ## Implemented
 
 - Staff email/password sign-in and role checks.
-- First-owner setup restricted by `OWNER_SETUP_EMAIL`, staff password recovery, and owner-sent recruiter/proctor invitations through Supabase email links.
+- First-owner setup restricted by `OWNER_SETUP_EMAIL`, staff password recovery, owner-sent recruiter/proctor invitations, and staff role changes or access removal from the owner console.
 - Exam creation with private answer keys, publish/close controls, and batch candidate PIN generation. PINs are hashed and shown once.
 - Candidate PIN exchange, one-time candidate session binding, camera/microphone permission, consented compressed baseline capture, question loading, private answer persistence, countdown, and submit RPC.
 - Browser-side MediaPipe face count, iris-position gaze estimates, transformation-matrix head-pose angles, 1.8-second off-screen dwell detection, Web Audio level-based speech activity heuristic, tab visibility signals, compressed violation snapshots, and telemetry writes.
