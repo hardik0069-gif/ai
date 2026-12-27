@@ -318,6 +318,9 @@ td { height: 58px; color: #d1dbe6; font-size: 12px; }
 .setup-notice { padding: 10px; border: 1px solid rgba(101, 224, 207, .2); border-radius: 8px; background: #112521; color: #abebdd; font-size: 12px; line-height: 1.5; }
 .input-hint { color: #a5b2c1; font-size: 10px; font-weight: 400; line-height: 1.4; letter-spacing: 0; }
 .setup-back { justify-self: center; display: block; margin: 14px auto 0; border: 0; background: none; color: #8bded1; font-size: 12px; cursor: pointer; }
+.forgot-password { justify-self: center; display: block; margin: 4px auto 0; border: 0; background: none; color: #91e4d7; font-size: 12px; cursor: pointer; }
+.forgot-password:disabled { opacity: .5; cursor: wait; }
+.reset-login-link { width: 100%; margin-top: 18px; }
 @media (max-width: 680px) {
   .evidence-viewer-backdrop { padding: 10px; }
   .evidence-viewer { max-height: 95vh; }

@@ -37,6 +37,18 @@ export default function StaffLogin() {
     router.refresh()
   }
 
+  async function requestPasswordReset() {
+    if (!email.trim()) { setError('Enter your work email first.'); return }
+    setBusy(true)
+    setError('')
+    setNotice('')
+    const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent('/staff/reset-password')}`
+    const { error: resetError } = await createClient().auth.resetPasswordForEmail(email.trim(), { redirectTo })
+    if (resetError) setError(resetError.message)
+    else setNotice('If an account exists for this email, Supabase will send a password reset link.')
+    setBusy(false)
+  }
+
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setBusy(true)
@@ -111,6 +123,7 @@ export default function StaffLogin() {
         {error && <div className="candidate-error" role="alert">{error}</div>}
         {notice && <div className="setup-notice" role="status">{notice}</div>}
         <button className="button button-primary candidate-submit" disabled={busy || (mode === 'setup' && !setupEnabled)}>{busy ? <LoaderCircle className="spin" size={16}/> : mode === 'setup' ? <><UserRoundPlus size={15}/> Create owner account</> : <>Sign in <ArrowRight size={15}/></>}</button>
+        {mode === 'signin' && <button className="forgot-password" type="button" disabled={busy} onClick={() => void requestPasswordReset()}>Forgot password?</button>}
       </form>
       {mode === 'setup' && <button className="setup-back" type="button" onClick={() => { setMode('signin'); setError(''); setNotice('') }}>Back to sign in</button>}
     </section>
