@@ -1,6 +1,6 @@
 # CheatShield AI
 
-CheatShield AI is a Next.js 15 and Supabase proctoring platform. Current routes are `/` (role-aware workspace), `/staff/login`, `/recruiter/dashboard`, `/admin/analytics`, `/proctor/monitor/[examId]`, and `/exam/[id]`.
+CheatShield AI is a Next.js 15 and Supabase proctoring platform. Current routes are `/` (role-aware workspace), `/staff/login`, `/recruiter/dashboard`, `/admin/analytics`, `/proctor/dashboard`, `/proctor/monitor/[examId]`, and `/exam/[id]`.
 
 ## Set up Supabase
 
@@ -26,6 +26,7 @@ Keep `.env.local` private. Never use the service-role secret in client code.
 - Browser-side MediaPipe face count, iris-position gaze estimates, transformation-matrix head-pose angles, 1.8-second off-screen dwell detection, Web Audio level-based speech activity heuristic, tab visibility signals, compressed violation snapshots, and telemetry writes.
 - Browser-side YOLOv11n ONNX cellphone detection in a Web Worker. The model is downloaded from the configured public model URL on first use and inference runs locally in the candidate browser.
 - Proctor Supabase Realtime alert feed, signed private evidence links, recruiter result approval, and a shared client-side face tracker that draws live face boxes and iris-direction vectors on each feed canvas.
+- Role-scoped monitoring overview that lists the owner’s, recruiter’s, or proctor’s accessible exams with active candidate counts and direct links to each monitor.
 - Peer-to-peer WebRTC candidate video with Supabase Realtime signaling. Direct connections use STUN only, so restrictive networks may prevent a connection.
 - Owner analytics suite with 20 live measures, session/violation/latency charts, recent activity, and private object-storage usage.
 - Owner headline analytics loaded from Supabase.

@@ -330,7 +330,28 @@ td { height: 58px; color: #d1dbe6; font-size: 12px; }
 .staff-audit-row>span:last-child { text-align: right; }
 .staff-audit-row b { overflow: hidden; color: #ccd7e3; font-size: 10px; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
 .staff-audit-row small { color: #8290a3; font-size: 9px; }
+.monitor-overview-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+.monitor-overview-stats>.panel { min-height: 82px; display: flex; align-items: center; gap: 12px; padding: 16px; }
+.overview-stat-icon { width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid rgba(101,224,207,.2); border-radius: 9px; background: rgba(60,174,157,.1); color: #79e2d0; }
+.monitor-overview-stats>.panel>span:last-child { display: grid; gap: 5px; }
+.monitor-overview-stats small { color: #8c9aac; font: 8px var(--font-mono); letter-spacing: .7px; }
+.monitor-overview-stats b { color: #e6edf4; font: 600 20px var(--font-mono); }
+.monitor-assessment-list { display: grid; gap: 10px; }
+.monitor-assessment-card { min-height: 108px; display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 16px; }
+.monitor-assessment-main { min-width: 0; }
+.monitor-assessment-main h2 { overflow: hidden; margin: 8px 0; color: #e4ebf2; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.exam-status-pill { display: inline-flex; padding: 4px 7px; border: 1px solid rgba(148,163,184,.15); border-radius: 999px; color: #aebac8; font: 8px var(--font-mono); text-transform: uppercase; }
+.exam-status-pill.status-live { border-color: rgba(88,221,188,.25); background: rgba(49,157,132,.12); color: #7be3ca; }
+.exam-status-pill.status-closed,.exam-status-pill.status-archived { color: #8794a5; }
+.monitor-assessment-meta { display: flex; flex-wrap: wrap; gap: 11px; color: #8998aa; font-size: 9px; }
+.monitor-assessment-meta span { display: inline-flex; align-items: center; gap: 4px; }
+.monitor-assessment-meta svg { color: #69d8c4; }
+.monitor-empty-state { min-height: 210px; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 8px; text-align: center; padding: 25px; }
+.monitor-empty-state h2 { margin: 3px 0 0; color: #e4ebf2; font-size: 15px; }
+.monitor-empty-state p { max-width: 430px; margin: 0; color: #93a1b1; font-size: 11px; line-height: 1.6; }
 @media (max-width: 680px) {
+  .monitor-assessment-card { align-items: flex-start; flex-direction: column; }
+  .monitor-assessment-card>.button { width: 100%; justify-content: center; }
   .staff-audit-row { align-items: flex-start; flex-direction: column; gap: 7px; }
   .staff-audit-row>span:last-child { text-align: left; }
   .evidence-viewer-backdrop { padding: 10px; }
