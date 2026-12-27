@@ -321,7 +321,18 @@ td { height: 58px; color: #d1dbe6; font-size: 12px; }
 .forgot-password { justify-self: center; display: block; margin: 4px auto 0; border: 0; background: none; color: #91e4d7; font-size: 12px; cursor: pointer; }
 .forgot-password:disabled { opacity: .5; cursor: wait; }
 .reset-login-link { width: 100%; margin-top: 18px; }
+.staff-audit { margin-top: 24px; padding-top: 16px; border-top: 1px solid rgba(148,163,184,.13); }
+.staff-audit .panel-head { margin-bottom: 8px; }
+.staff-audit .panel-head h3 { margin: 0; color: #e8eef5; font-size: 13px; font-weight: 600; }
+.staff-audit .panel-head p { margin: 4px 0 0; color: #8290a3; font-size: 10px; }
+.staff-audit-row { min-height: 52px; display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 9px 2px; border-bottom: 1px solid rgba(148,163,184,.08); }
+.staff-audit-row>span { min-width: 0; display: grid; gap: 4px; }
+.staff-audit-row>span:last-child { text-align: right; }
+.staff-audit-row b { overflow: hidden; color: #ccd7e3; font-size: 10px; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
+.staff-audit-row small { color: #8290a3; font-size: 9px; }
 @media (max-width: 680px) {
+  .staff-audit-row { align-items: flex-start; flex-direction: column; gap: 7px; }
+  .staff-audit-row>span:last-child { text-align: left; }
   .evidence-viewer-backdrop { padding: 10px; }
   .evidence-viewer { max-height: 95vh; }
   .evidence-viewer-image { min-height: 180px; max-height: 55vh; }
