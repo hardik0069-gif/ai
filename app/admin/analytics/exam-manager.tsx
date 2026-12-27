@@ -48,7 +48,7 @@ export function ExamManager() {
     else await reload()
   }
 
-  return <section className="panel exam-manager">
+  return <section id="exams" className="panel exam-manager">
     <div className="panel-head"><div><h2>Assessments</h2><p>Create an exam and keep its answer key private</p></div><button className="more-button" onClick={() => void reload()}><RefreshCw size={13}/> Refresh</button></div>
     <div className="exam-manager-body"><form className="exam-create-form" onSubmit={createExam}>
       <label>ASSESSMENT TITLE<input required minLength={3} maxLength={120} value={title} onChange={(e)=>setTitle(e.target.value)} placeholder="Frontend Engineer assessment"/></label>
