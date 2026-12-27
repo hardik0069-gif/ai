@@ -11,7 +11,7 @@ CheatShield AI is a Next.js 15 and Supabase proctoring platform. Current routes 
 5. Run [`supabase/migrations/005_exam_proctor_assignments.sql`](supabase/migrations/005_exam_proctor_assignments.sql) to enable exam-scoped proctor access and permissions.
 6. Fill `.env.local` with the Project URL, anon/publishable key, and server-only secret/service-role key. Set `OWNER_SETUP_EMAIL` to the email you will use for the first owner account. Set `SUPABASE_STORAGE_QUOTA_BYTES` to the storage capacity shown for your current Supabase plan to enable the owner dashboard’s capacity percentage. The `PIN_PEPPER` has been generated locally; do not rotate it after issuing PINs because existing hashes depend on it.
 7. In **Authentication → Providers**, enable email/password for staff and **Anonymous sign-ins** for candidates. In the Auth URL configuration, allow your local and deployed `/auth/callback` URLs so password recovery links can return to the app.
-8. Open `/staff/login` and select **Set up workspace** to create the first owner with the exact `OWNER_SETUP_EMAIL` address. If Supabase email confirmation is on, confirm the email and sign in again to complete setup. This first-owner option closes after an owner account exists. Create additional staff accounts in Supabase Auth and assign roles from the owner dashboard.
+8. Open `/staff/login` and select **Set up workspace** to create the first owner with the exact `OWNER_SETUP_EMAIL` address. If Supabase email confirmation is on, confirm the email and sign in again to complete setup. This first-owner option closes after an owner account exists. The owner dashboard can invite additional recruiters and proctors by email or assign roles to existing accounts.
 9. Run `npm.cmd run dev`, sign in at `/staff/login`, create an assessment, publish it, generate candidate credentials, then assign existing proctor accounts to each exam. Give each candidate the exam link, candidate ID, shared email, and one-time PIN.
 
 Keep `.env.local` private. Never use the service-role secret in client code.
@@ -19,7 +19,7 @@ Keep `.env.local` private. Never use the service-role secret in client code.
 ## Implemented
 
 - Staff email/password sign-in and role checks.
-- First-owner setup restricted by `OWNER_SETUP_EMAIL`, plus staff password recovery through Supabase email links.
+- First-owner setup restricted by `OWNER_SETUP_EMAIL`, staff password recovery, and owner-sent recruiter/proctor invitations through Supabase email links.
 - Exam creation with private answer keys, publish/close controls, and batch candidate PIN generation. PINs are hashed and shown once.
 - Candidate PIN exchange, one-time candidate session binding, camera/microphone permission, consented compressed baseline capture, question loading, private answer persistence, countdown, and submit RPC.
 - Browser-side MediaPipe face count, iris-position gaze estimates, transformation-matrix head-pose angles, 1.8-second off-screen dwell detection, Web Audio level-based speech activity heuristic, tab visibility signals, compressed violation snapshots, and telemetry writes.
